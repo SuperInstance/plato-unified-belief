@@ -22,7 +22,11 @@ pub enum BeliefDimension {
 
 impl BeliefDimension {
     pub fn all() -> &'static [BeliefDimension] {
-        &[BeliefDimension::Confidence, BeliefDimension::Trust, BeliefDimension::Relevance]
+        &[
+            BeliefDimension::Confidence,
+            BeliefDimension::Trust,
+            BeliefDimension::Relevance,
+        ]
     }
 
     pub fn name(&self) -> &'static str {
@@ -47,16 +51,20 @@ pub struct BeliefScore {
 
 impl Default for BeliefScore {
     fn default() -> Self {
-        Self { confidence: 0.5, trust: 0.5, relevance: 0.5 }
+        Self {
+            confidence: 0.5,
+            trust: 0.5,
+            relevance: 0.5,
+        }
     }
 }
 
 impl BeliefScore {
     pub fn new(confidence: f32, trust: f32, relevance: f32) -> Self {
         Self {
-            confidence: confidence.max(0.0).min(1.0),
-            trust: trust.max(0.0).min(1.0),
-            relevance: relevance.max(0.0).min(1.0),
+            confidence: confidence.clamp(0.0, 1.0),
+            trust: trust.clamp(0.0, 1.0),
+            relevance: relevance.clamp(0.0, 1.0),
         }
     }
 
@@ -71,7 +79,7 @@ impl BeliefScore {
 
     /// Set a specific dimension
     pub fn set(&mut self, dim: BeliefDimension, value: f32) {
-        let clamped = value.max(0.0).min(1.0);
+        let clamped = value.clamp(0.0, 1.0);
         match dim {
             BeliefDimension::Confidence => self.confidence = clamped,
             BeliefDimension::Trust => self.trust = clamped,
@@ -120,15 +128,22 @@ impl BeliefScore {
     /// Is this belief strong enough to act on?
     /// All dimensions must exceed minimum threshold
     pub fn actionable(&self, min_confidence: f32, min_trust: f32, min_relevance: f32) -> bool {
-        self.confidence >= min_confidence && self.trust >= min_trust && self.relevance >= min_relevance
+        self.confidence >= min_confidence
+            && self.trust >= min_trust
+            && self.relevance >= min_relevance
     }
 
     /// Dominant dimension — which dimension has highest value
     pub fn dominant(&self) -> BeliefDimension {
         let mut best = BeliefDimension::Confidence;
         let mut best_val = self.confidence;
-        if self.trust > best_val { best = BeliefDimension::Trust; best_val = self.trust; }
-        if self.relevance > best_val { best = BeliefDimension::Relevance; }
+        if self.trust > best_val {
+            best = BeliefDimension::Trust;
+            best_val = self.trust;
+        }
+        if self.relevance > best_val {
+            best = BeliefDimension::Relevance;
+        }
         best
     }
 
@@ -136,8 +151,13 @@ impl BeliefScore {
     pub fn weakest(&self) -> BeliefDimension {
         let mut worst = BeliefDimension::Confidence;
         let mut worst_val = self.confidence;
-        if self.trust < worst_val { worst = BeliefDimension::Trust; worst_val = self.trust; }
-        if self.relevance < worst_val { worst = BeliefDimension::Relevance; }
+        if self.trust < worst_val {
+            worst = BeliefDimension::Trust;
+            worst_val = self.trust;
+        }
+        if self.relevance < worst_val {
+            worst = BeliefDimension::Relevance;
+        }
         worst
     }
 }
@@ -153,19 +173,33 @@ pub struct BeliefWeights {
 
 impl Default for BeliefWeights {
     fn default() -> Self {
-        Self { confidence: 1.0, trust: 1.0, relevance: 1.0 }
+        Self {
+            confidence: 1.0,
+            trust: 1.0,
+            relevance: 1.0,
+        }
     }
 }
 
 impl BeliefWeights {
-    pub fn equal() -> Self { Self::default() }
+    pub fn equal() -> Self {
+        Self::default()
+    }
 
     pub fn trust_heavy() -> Self {
-        Self { confidence: 0.5, trust: 2.0, relevance: 1.0 }
+        Self {
+            confidence: 0.5,
+            trust: 2.0,
+            relevance: 1.0,
+        }
     }
 
     pub fn confidence_heavy() -> Self {
-        Self { confidence: 2.0, trust: 0.5, relevance: 1.0 }
+        Self {
+            confidence: 2.0,
+            trust: 0.5,
+            relevance: 1.0,
+        }
     }
 }
 
@@ -180,11 +214,17 @@ use std::collections::HashMap;
 
 impl BeliefStore {
     pub fn new() -> Self {
-        Self { beliefs: HashMap::new(), decay_per_tick: 0.02 }
+        Self {
+            beliefs: HashMap::new(),
+            decay_per_tick: 0.02,
+        }
     }
 
     pub fn with_decay(decay_per_tick: f32) -> Self {
-        Self { beliefs: HashMap::new(), decay_per_tick }
+        Self {
+            beliefs: HashMap::new(),
+            decay_per_tick,
+        }
     }
 
     /// Create or update a belief
@@ -199,19 +239,19 @@ impl BeliefStore {
 
     /// Update a single dimension of a belief
     pub fn update_dimension(&mut self, key: &str, dim: BeliefDimension, value: f32) {
-        let entry = self.beliefs.entry(key.to_string()).or_insert_with(BeliefScore::default);
+        let entry = self.beliefs.entry(key.to_string()).or_default();
         entry.set(dim, value);
     }
 
     /// Apply positive evidence to a belief dimension
     pub fn reinforce(&mut self, key: &str, dim: BeliefDimension, strength: f32) {
-        let entry = self.beliefs.entry(key.to_string()).or_insert_with(BeliefScore::default);
+        let entry = self.beliefs.entry(key.to_string()).or_default();
         entry.positive_evidence(dim, strength);
     }
 
     /// Apply negative evidence to a belief dimension
     pub fn undermine(&mut self, key: &str, dim: BeliefDimension, strength: f32) {
-        let entry = self.beliefs.entry(key.to_string()).or_insert_with(BeliefScore::default);
+        let entry = self.beliefs.entry(key.to_string()).or_default();
         entry.negative_evidence(dim, strength);
     }
 
@@ -224,7 +264,8 @@ impl BeliefStore {
 
     /// Get beliefs above a composite threshold
     pub fn above_threshold(&self, min_composite: f32) -> Vec<(&str, BeliefScore)> {
-        self.beliefs.iter()
+        self.beliefs
+            .iter()
             .filter(|(_, s)| s.composite() >= min_composite)
             .map(|(k, s)| (k.as_str(), *s))
             .collect()
@@ -232,28 +273,38 @@ impl BeliefStore {
 
     /// Get top-N beliefs by composite score
     pub fn top_n(&self, n: usize) -> Vec<(&str, BeliefScore)> {
-        let mut sorted: Vec<_> = self.beliefs.iter()
-            .map(|(k, s)| (k.as_str(), *s))
-            .collect();
-        sorted.sort_by(|a, b| b.1.composite().partial_cmp(&a.1.composite()).unwrap_or(std::cmp::Ordering::Equal));
+        let mut sorted: Vec<_> = self.beliefs.iter().map(|(k, s)| (k.as_str(), *s)).collect();
+        sorted.sort_by(|a, b| {
+            b.1.composite()
+                .partial_cmp(&a.1.composite())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         sorted.truncate(n);
         sorted
     }
 
     /// Belief count
-    pub fn len(&self) -> usize { self.beliefs.len() }
-    pub fn is_empty(&self) -> bool { self.beliefs.is_empty() }
+    pub fn len(&self) -> usize {
+        self.beliefs.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.beliefs.is_empty()
+    }
 
     /// Average composite across all beliefs
     pub fn average_composite(&self) -> f32 {
-        if self.beliefs.is_empty() { return 0.0; }
+        if self.beliefs.is_empty() {
+            return 0.0;
+        }
         let sum: f32 = self.beliefs.values().map(|b| b.composite()).sum();
         sum / self.beliefs.len() as f32
     }
 }
 
 impl Default for BeliefStore {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 // ── Tests ────────────────────────────────────────────────
